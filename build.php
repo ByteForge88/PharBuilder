@@ -1,5 +1,10 @@
 <?php
 
+/**
+ * @author ByteForge88
+ * @link https://github.com/ByteForge88/PharBuilder
+ */
+
 // php -d phar.readonly=0 build.php
 
 declare(strict_types=1);
@@ -9,52 +14,29 @@ $finalPharFile = __DIR__ . "/" . $pharFile;
 
 $startTime = microtime(true);
 
-function downloadGitHubRepository(
-    string $url,
-    string $branch,
-    string $destination
-) : void{
+function downloadGitHubRepository(string $url, string $branch, string $destination) : void{
     $url = trim($url);
     $url = rtrim($url, '/');
 
-    if (!preg_match(
-        '~^https?://github\.com/([^/]+)/([^/]+)(?:/.*)?$~',
-        $url,
-        $matches
-    )) {
-        throw new RuntimeException(
-            "Invalid GitHub repository URL: $url"
-        );
+    if(!preg_match('~^https?://github\.com/([^/]+)/([^/]+)(?:/.*)?$~', $url, $matches)){
+        throw new RuntimeException("Invalid GitHub repository URL: $url");
     }
 
     $owner = $matches[1];
 
-    $repository = preg_replace(
-        '/\.git$/',
-        '',
-        $matches[2]
-    );
+    $repository = preg_replace('/\.git$/', '', $matches[2]);
 
-    if ($repository === null || $repository === '') {
-        throw new RuntimeException(
-            "Invalid GitHub repository name: $url"
-        );
+    if($repository === null || $repository === ''){
+        throw new RuntimeException("Invalid GitHub repository name: $url");
     }
 
     $branch = trim($branch);
 
-    if ($branch === '') {
-        throw new RuntimeException(
-            "Branch cannot be empty for: $url"
-        );
+    if($branch === ''){
+        throw new RuntimeException("Branch cannot be empty for: $url");
     }
 
-    $zipUrl = sprintf(
-        'https://codeload.github.com/%s/%s/zip/refs/heads/%s',
-        rawurlencode($owner),
-        rawurlencode($repository),
-        rawurlencode($branch)
-    );
+    $zipUrl = sprintf('https://codeload.github.com/%s/%s/zip/refs/heads/%s', rawurlencode($owner), rawurlencode($repository), rawurlencode($branch));
 
     echo "Downloading: {$owner}/{$repository}\n";
     echo "Branch: {$branch}\n";
@@ -64,56 +46,39 @@ function downloadGitHubRepository(
     $context = stream_context_create([
         'http' => [
             'method' => 'GET',
-            'header' => "User-Agent: CurrencyAPI-Build\r\n",
+            'header' => "User-Agent: temp-Build\r\n",
             'timeout' => 60
         ]
     ]);
 
-    $data = @file_get_contents(
-        $zipUrl,
-        false,
-        $context
-    );
+    $data = @file_get_contents($zipUrl, false, $context);
 
-    if ($data === false) {
-        throw new RuntimeException(
-            "Could not download repository branch '{$branch}': $url"
-        );
+    if($data === false){
+        throw new RuntimeException("Could not download repository branch '{$branch}': $url");
     }
 
-    if (file_put_contents($zipFile, $data) === false) {
-        throw new RuntimeException(
-            "Could not save repository ZIP."
-        );
+    if(file_put_contents($zipFile, $data) === false){
+        throw new RuntimeException("Could not save repository ZIP.");
     }
 
     $zip = new ZipArchive();
 
-    if ($zip->open($zipFile) !== true) {
-        throw new RuntimeException(
-            "Could not open downloaded ZIP: $url"
-        );
+    if($zip->open($zipFile) !== true){
+        throw new RuntimeException("Could not open downloaded ZIP: $url");
     }
 
     $extractDir = $destination . '/repository';
 
-    if (
-        !is_dir($extractDir) &&
-        !mkdir($extractDir, 0777, true)
-    ) {
+    if(!is_dir($extractDir) && !mkdir($extractDir, 0777, true)){
         $zip->close();
 
-        throw new RuntimeException(
-            "Could not create extraction directory."
-        );
+        throw new RuntimeException("Could not create extraction directory.");
     }
 
-    if (!$zip->extractTo($extractDir)) {
+    if(!$zip->extractTo($extractDir)){
         $zip->close();
 
-        throw new RuntimeException(
-            "Could not extract repository: $url"
-        );
+        throw new RuntimeException("Could not extract repository: $url");
     }
 
     $zip->close();
@@ -124,24 +89,24 @@ function downloadGitHubRepository(
 }
 
 function findRepositoryRoot(string $directory) : ?string{
-    if (!is_dir($directory)) {
+    if(!is_dir($directory)){
         return null;
     }
 
     $items = scandir($directory);
 
-    if ($items === false) {
+    if($items === false){
         return null;
     }
 
     foreach ($items as $item) {
-        if ($item === '.' || $item === '..') {
+        if($item === '.' || $item === '..'){
             continue;
         }
 
         $path = $directory . '/' . $item;
 
-        if (is_dir($path)) {
+        if(is_dir($path)){
             return $path;
         }
     }
@@ -150,168 +115,101 @@ function findRepositoryRoot(string $directory) : ?string{
 }
 
 function readDependencies(string $file) : array{
-    if (!file_exists($file)) {
+    if(!file_exists($file)){
         return [];
     }
 
-    $lines = file(
-        $file,
-        FILE_IGNORE_NEW_LINES
-    );
+    $lines = file($file, FILE_IGNORE_NEW_LINES);
 
-    if ($lines === false) {
-        throw new RuntimeException(
-            "Could not read dependencies.yml"
-        );
+    if($lines === false){
+        throw new RuntimeException("Could not read dependencies.yml");
     }
 
     $dependencies = [];
     $insideList = false;
     $currentDependency = null;
 
-    foreach ($lines as $line) {
+    foreach($lines as $line){
         $line = trim($line);
 
-        if ($line === '') {
+        if($line === ''){
             continue;
         }
 
-        if (str_starts_with($line, '#')) {
+        if(str_starts_with($line, '#')){
             continue;
         }
 
-        if ($line === 'dependency:') {
+        if($line === 'dependency:'){
             $insideList = true;
             continue;
         }
 
-        if (!$insideList) {
+        if(!$insideList){
             continue;
         }
 
-        if (
-            preg_match(
-                '/^-\s*url:\s*(.+)$/',
-                $line,
-                $matches
-            )
-        ) {
-            if ($currentDependency !== null) {
-                if (
-                    !isset($currentDependency['url']) ||
-                    !isset($currentDependency['branch']) ||
-                    !isset($currentDependency['version'])
-                ) {
-                    throw new RuntimeException(
-                        "Each dependency must contain 'url', 'branch', and 'version'."
-                    );
+        if(preg_match('/^-\s*url:\s*(.+)$/', $line, $matches)){
+            if($currentDependency !== null){
+                if(!isset($currentDependency['url']) || !isset($currentDependency['branch']) || !isset($currentDependency['version'])){
+                    throw new RuntimeException("Each dependency must contain 'url', 'branch', and 'version'.");
                 }
 
                 $dependencies[] = $currentDependency;
             }
 
-            $url = trim(
-                $matches[1],
-                "\"'"
-            );
+            $url = trim($matches[1], "\"'");
 
-            $currentDependency = [
-                'url' => $url,
-                'branch' => null,
-                'version' => null
-            ];
-
+            $currentDependency = ['url' => $url, 'branch' => null, 'version' => null];
             continue;
         }
 
-        if (
-            preg_match(
-                '/^branch:\s*(.+)$/',
-                $line,
-                $matches
-            )
-        ) {
-            if ($currentDependency === null) {
-                throw new RuntimeException(
-                    "'branch' found before a dependency URL."
-                );
+        if(preg_match('/^branch:\s*(.+)$/', $line, $matches)){
+            if($currentDependency === null){
+                throw new RuntimeException("'branch' found before a dependency URL.");
             }
 
-            $branch = trim(
-                $matches[1],
-                "\"'"
-            );
+            $branch = trim($matches[1], "\"'");
 
             $currentDependency['branch'] = $branch;
-
             continue;
         }
 
-        if (
-            preg_match(
-                '/^version:\s*(.+)$/',
-                $line,
-                $matches
-            )
-        ) {
-            if ($currentDependency === null) {
-                throw new RuntimeException(
-                    "'version' found before a dependency URL."
-                );
+        if (preg_match('/^version:\s*(.+)$/', $line, $matches)){
+            if($currentDependency === null){
+                throw new RuntimeException("'version' found before a dependency URL.");
             }
 
-            $version = trim(
-                $matches[1],
-                "\"'"
-            );
+            $version = trim($matches[1], "\"'");
 
             $currentDependency['version'] = $version;
-
             continue;
         }
     }
 
-    if ($currentDependency !== null) {
-        if (
-            !isset($currentDependency['url']) ||
-            !isset($currentDependency['branch']) ||
-            !isset($currentDependency['version'])
-        ) {
-            throw new RuntimeException(
-                "Each dependency must contain 'url', 'branch', and 'version'."
-            );
+    if($currentDependency !== null){
+        if(!isset($currentDependency['url']) || !isset($currentDependency['branch']) || !isset($currentDependency['version'])){
+            throw new RuntimeException("Each dependency must contain 'url', 'branch', and 'version'.");
         }
 
         $dependencies[] = $currentDependency;
     }
 
-    foreach ($dependencies as $dependency) {
-        if (
-            !isset($dependency['url']) ||
-            !isset($dependency['branch']) ||
-            !isset($dependency['version'])
-        ) {
-            throw new RuntimeException(
-                "Invalid dependency configuration."
-            );
+    foreach($dependencies as $dependency){
+        if(!isset($dependency['url']) || !isset($dependency['branch']) || !isset($dependency['version'])){
+            throw new RuntimeException("Invalid dependency configuration.");
         }
 
-        if ($dependency['url'] === '') {
-            throw new RuntimeException(
-                "Dependency URL cannot be empty."
-            );
+        if($dependency['url'] === ''){
+            throw new RuntimeException("Dependency URL cannot be empty.");
         }
 
-        if ($dependency['branch'] === '') {
-            throw new RuntimeException(
-                "Dependency branch cannot be empty."
-            );
+        if($dependency['branch'] === ''){
+            throw new RuntimeException("Dependency branch cannot be empty.");
         }
 
-        if ($dependency['version'] === '') {
-            throw new RuntimeException(
-                "Dependency version cannot be empty."
-            );
+        if($dependency['version'] === ''){
+            throw new RuntimeException("Dependency version cannot be empty.");
         }
     }
 
@@ -319,124 +217,76 @@ function readDependencies(string $file) : array{
 }
 
 function readVirionVersion(string $file) : string{
-    if (!file_exists($file)) {
-        throw new RuntimeException(
-            "virion.yml not found: $file"
-        );
+    if(!file_exists($file)){
+        throw new RuntimeException("virion.yml not found: $file");
     }
 
-    $lines = file(
-        $file,
-        FILE_IGNORE_NEW_LINES
-    );
+    $lines = file($file, FILE_IGNORE_NEW_LINES);
 
-    if ($lines === false) {
-        throw new RuntimeException(
-            "Could not read virion.yml: $file"
-        );
+    if($lines === false){
+        throw new RuntimeException("Could not read virion.yml: $file");
     }
 
-    foreach ($lines as $line) {
+    foreach($lines as $line){
         $line = trim($line);
 
-        if ($line === '') {
+        if($line === ''){
             continue;
         }
 
-        if (str_starts_with($line, '#')) {
+        if(str_starts_with($line, '#')){
             continue;
         }
 
-        if (
-            preg_match(
-                '/^version:\s*(.+)$/',
-                $line,
-                $matches
-            )
-        ) {
-            $version = trim(
-                $matches[1],
-                "\"'"
-            );
+        if(preg_match('/^version:\s*(.+)$/', $line, $matches)){
+            $version = trim($matches[1], "\"'");
 
-            if ($version === '') {
-                throw new RuntimeException(
-                    "version in virion.yml cannot be empty: $file"
-                );
+            if($version === ''){
+                throw new RuntimeException("version in virion.yml cannot be empty: $file");
             }
 
             return $version;
         }
     }
 
-    throw new RuntimeException(
-        "No version found in virion.yml: $file"
-    );
+    throw new RuntimeException("No version found in virion.yml: $file");
 }
 
-function addDirectoryToPhar(
-    Phar $phar,
-    string $directory,
-    string $pharPrefix,
-    int &$fileCount
-) : void{
-    if (!is_dir($directory)) {
+function addDirectoryToPhar(Phar $phar, string $directory, string $pharPrefix, int &$fileCount) : void{
+    if(!is_dir($directory)){
         return;
     }
 
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator(
-            $directory,
-            RecursiveDirectoryIterator::SKIP_DOTS
-        ),
-        RecursiveIteratorIterator::LEAVES_ONLY
-    );
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS), RecursiveIteratorIterator::LEAVES_ONLY);
 
-    foreach ($iterator as $file) {
-        if (!$file->isFile()) {
+    foreach($iterator as $file){
+        if(!$file->isFile()){
             continue;
         }
 
         $realPath = $file->getRealPath();
 
-        if ($realPath === false) {
+        if($realPath === false){
             continue;
         }
 
-        $relativePath = substr(
-            $realPath,
-            strlen($directory) + 1
-        );
+        $relativePath = substr($realPath, strlen($directory) + 1);
 
-        $relativePath = str_replace(
-            '\\',
-            '/',
-            $relativePath
-        );
+        $relativePath = str_replace('\\', '/', $relativePath);
 
-        $pharPath =
-            rtrim($pharPrefix, '/') .
-            '/' .
-            $relativePath;
+        $pharPath = rtrim($pharPrefix, '/') . '/' . $relativePath;
 
-        if (isset($phar[$pharPath])) {
-            throw new RuntimeException(
-                "File conflict detected: $pharPath"
-            );
+        if(isset($phar[$pharPath])){
+            throw new RuntimeException("File conflict detected: $pharPath");
         }
 
         $contents = file_get_contents($realPath);
 
-        if ($contents === false) {
-            throw new RuntimeException(
-                "Could not read file: $realPath"
-            );
+        if($contents === false){
+            throw new RuntimeException("Could not read file: $realPath");
         }
 
-        $phar->addFromString(
-            $pharPath,
-            $contents
-        );
+        $phar->addFromString($pharPath, $contents);
 
         echo "Added: $pharPath\n";
 
@@ -445,26 +295,26 @@ function addDirectoryToPhar(
 }
 
 function deleteDirectory(string $directory) : void{
-    if (!is_dir($directory)) {
+    if(!is_dir($directory)){
         return;
     }
 
     $items = scandir($directory);
 
-    if ($items === false) {
+    if($items === false){
         return;
     }
 
-    foreach ($items as $item) {
-        if ($item === '.' || $item === '..') {
+    foreach($items as $item){
+        if($item === '.' || $item === '..'){
             continue;
         }
 
         $path = $directory . '/' . $item;
 
-        if (is_dir($path)) {
+        if(is_dir($path)){
             deleteDirectory($path);
-        } else {
+        }else{
             @unlink($path);
         }
     }
@@ -472,7 +322,7 @@ function deleteDirectory(string $directory) : void{
     @rmdir($directory);
 }
 
-if (file_exists($finalPharFile)) {
+if(file_exists($finalPharFile)){
     @unlink($finalPharFile);
 
     clearstatcache();
@@ -482,64 +332,43 @@ if (file_exists($finalPharFile)) {
 
 $tempDirectory = null;
 
-try {
-    $dependenciesFile =
-        __DIR__ . '/dependencies.yml';
+try{
+    $dependenciesFile = __DIR__ . '/dependencies.yml';
 
-    $dependencies = readDependencies(
-        $dependenciesFile
-    );
+    $dependencies = readDependencies($dependenciesFile);
 
-    if (file_exists($dependenciesFile)) {
+    if(file_exists($dependenciesFile)){
         echo "Found dependencies.yml\n";
 
-        if (count($dependencies) === 0) {
+        if(count($dependencies) === 0){
             echo "No dependencies listed.\n\n";
-        } else {
-            echo "Found "
-                . count($dependencies)
-                . " dependencies:\n";
+        }else{
+            echo "Found " . count($dependencies) . " dependencies:\n";
 
-            foreach ($dependencies as $dependency) {
-                echo "  - "
-                    . $dependency['url']
-                    . " @ "
-                    . $dependency['branch']
-                    . " (version "
-                    . $dependency['version']
-                    . ")\n";
+            foreach($dependencies as $dependency){
+                echo "  - " . $dependency['url'] . " @ " . $dependency['branch'] . " (version " . $dependency['version'] . ")\n";
             }
 
             echo "\n";
         }
-    } else {
+    }else{
         echo "No dependencies.yml found.\n";
         echo "Skipping dependencies.\n\n";
     }
 
-    $tempDirectory =
-        sys_get_temp_dir()
-        . '/currencyapi-build-'
-        . bin2hex(random_bytes(8));
+    $tempDirectory = sys_get_temp_dir() . '/temp-build-' . bin2hex(random_bytes(8));
 
-    if (!mkdir($tempDirectory, 0777, true)) {
-        throw new RuntimeException(
-            "Could not create temporary build directory."
-        );
+    if(!mkdir($tempDirectory, 0777, true)){
+        throw new RuntimeException("Could not create temporary build directory.");
     }
 
     $dependencyDirectories = [];
 
-    foreach ($dependencies as $index => $dependency) {
-        $dependencyDirectory =
-            $tempDirectory
-            . '/dependency-'
-            . $index;
+    foreach($dependencies as $index => $dependency){
+        $dependencyDirectory = $tempDirectory . '/dependency-' . $index;
 
-        if (!mkdir($dependencyDirectory, 0777, true)) {
-            throw new RuntimeException(
-                "Could not create dependency directory."
-            );
+        if(!mkdir($dependencyDirectory, 0777, true)){
+            throw new RuntimeException("Could not create dependency directory.");
         }
 
         echo "========================================\n";
@@ -550,80 +379,40 @@ try {
             . "\n";
         echo "========================================\n";
 
-        echo "URL: "
-            . $dependency['url']
-            . "\n";
+        echo "URL: " . $dependency['url'] . "\n";
 
-        echo "Branch: "
-            . $dependency['branch']
-            . "\n";
+        echo "Branch: " . $dependency['branch'] . "\n";
 
-        echo "Required version: "
-            . $dependency['version']
-            . "\n\n";
+        echo "Required version: " . $dependency['version'] . "\n\n";
 
 
-        downloadGitHubRepository(
-            $dependency['url'],
-            $dependency['branch'],
-            $dependencyDirectory
-        );
+        downloadGitHubRepository($dependency['url'], $dependency['branch'], $dependencyDirectory);
 
-        $repositoryRoot =
-            findRepositoryRoot(
-                $dependencyDirectory
-                . '/repository'
-            );
+        $repositoryRoot = findRepositoryRoot($dependencyDirectory . '/repository');
 
-        if ($repositoryRoot === null) {
-            throw new RuntimeException(
-                "Could not find repository root for: "
-                . $dependency['url']
-            );
+        if($repositoryRoot === null){
+            throw new RuntimeException("Could not find repository root for: " . $dependency['url']);
         }
 
-        $virionFile =
-            $repositoryRoot
-            . '/virion.yml';
+        $virionFile = $repositoryRoot . '/virion.yml';
 
-        $actualVersion =
-            readVirionVersion(
-                $virionFile
-            );
+        $actualVersion = readVirionVersion($virionFile);
 
-        echo "Found version: "
-            . $actualVersion
-            . "\n";
+        echo "Found version: " . $actualVersion . "\n";
 
-        if ($actualVersion !== $dependency['version']) {
-            throw new RuntimeException(
-                "Version mismatch for "
-                . $dependency['url']
-                . "\n"
-                . "Expected: "
-                . $dependency['version']
-                . "\n"
-                . "Found: "
-                . $actualVersion
-            );
+        if($actualVersion !== $dependency['version']){
+            throw new RuntimeException("Version mismatch for " . $dependency['url'] . "\n" . "Expected: " . $dependency['version'] . "\n" . "Found: " . $actualVersion);
         }
 
         echo "Version matched successfully.\n";
 
-        $srcDirectory =
-            $repositoryRoot
-            . '/src';
+        $srcDirectory = $repositoryRoot . '/src';
 
-        if (!is_dir($srcDirectory)) {
-            throw new RuntimeException(
-                "No src/ directory found in dependency: "
-                . $dependency['url']
-            );
+        if(!is_dir($srcDirectory)){
+            throw new RuntimeException("No src/ directory found in dependency: " . $dependency['url']);
         }
 
-        echo "Found dependency src/: "
-            . $srcDirectory
-            . "\n\n";
+        echo "Found dependency src/: " . $srcDirectory . "\n\n";
 
         $dependencyDirectories[] = [
             'url' => $dependency['url'],
@@ -633,107 +422,74 @@ try {
         ];
     }
 
-    $phar = new Phar(
-        $finalPharFile
-    );
+    $phar = new Phar($finalPharFile);
 
-    $phar->setStub(
-        '<?php __HALT_COMPILER();'
-    );
+    $phar->setStub('<?php __HALT_COMPILER();');
 
     $phar->startBuffering();
 
-    $pluginYmlPath =
-        __DIR__ . '/plugin.yml';
+    $pluginYmlPath = __DIR__ . '/plugin.yml';
 
-    if (file_exists($pluginYmlPath)) {
-        $contents =
-            file_get_contents($pluginYmlPath);
+    if(file_exists($pluginYmlPath)){
+        $contents = file_get_contents($pluginYmlPath);
 
         if ($contents === false) {
-            throw new RuntimeException(
-                "Could not read plugin.yml"
-            );
+            throw new RuntimeException("Could not read plugin.yml");
         }
 
-        $phar->addFromString(
-            'plugin.yml',
-            $contents
-        );
+        $phar->addFromString('plugin.yml', $contents);
 
         echo "Added plugin.yml\n";
-    } else {
+    }else{
         echo "Warning: plugin.yml not found!\n";
     }
 
-    $composerJsonPath =
-        __DIR__ . '/composer.json';
+    $composerJsonPath = __DIR__ . '/composer.json';
 
-    if (file_exists($composerJsonPath)) {
-        $contents =
-            file_get_contents($composerJsonPath);
+    if(file_exists($composerJsonPath)){
+        $contents = file_get_contents($composerJsonPath);
 
-        if ($contents === false) {
-            throw new RuntimeException(
-                "Could not read composer.json"
-            );
+        if($contents === false){
+            throw new RuntimeException("Could not read composer.json");
         }
 
-        $phar->addFromString(
-            'composer.json',
-            $contents
-        );
+        $phar->addFromString('composer.json', $contents);
 
         echo "Added composer.json\n";
-    } else {
+    }else{
         echo "Warning: composer.json not found!\n";
     }
 
-    $composerLockPath =
-        __DIR__ . '/composer.lock';
+    $composerLockPath = __DIR__ . '/composer.lock';
 
-    if (file_exists($composerLockPath)) {
-        $contents =
-            file_get_contents($composerLockPath);
+    if(file_exists($composerLockPath)){
+        $contents = file_get_contents($composerLockPath);
 
-        if ($contents === false) {
-            throw new RuntimeException(
-                "Could not read composer.lock"
-            );
+        if($contents === false){
+            throw new RuntimeException("Could not read composer.lock");
         }
 
-        $phar->addFromString(
-            'composer.lock',
-            $contents
-        );
+        $phar->addFromString('composer.lock', $contents);
 
         echo "Added composer.lock\n";
     }
 
-    $srcDir =
-        __DIR__ . '/src';
+    $srcDir = __DIR__ . '/src';
 
     $fileCount = 0;
 
-    if (is_dir($srcDir)) {
+    if(is_dir($srcDir)){
         echo "\n";
         echo "Building plugin src/...\n";
 
-        addDirectoryToPhar(
-            $phar,
-            $srcDir,
-            'src',
-            $fileCount
-        );
+        addDirectoryToPhar($phar, $srcDir, 'src', $fileCount);
 
-        echo "\nAdded "
-            . $fileCount
-            . " files from plugin src/\n";
-    } else {
+        echo "\nAdded " . $fileCount . " files from plugin src/\n";
+    }else{
         echo "Warning: src/ folder not found!\n";
     }
 
-    if (count($dependencyDirectories) > 0) {
+    if(count($dependencyDirectories) > 0){
         echo "\n";
         echo "========================================\n";
         echo "Bundling dependencies\n";
@@ -741,123 +497,74 @@ try {
 
         $dependencyFileCount = 0;
 
-        foreach ($dependencyDirectories as $dependency) {
+        foreach($dependencyDirectories as $dependency){
             echo "\n";
 
-            echo "Dependency: "
-                . $dependency['url']
-                . "\n";
+            echo "Dependency: " . $dependency['url'] . "\n";
 
-            echo "Branch: "
-                . $dependency['branch']
-                . "\n";
+            echo "Branch: " . $dependency['branch'] . "\n";
 
-            echo "Version: "
-                . $dependency['version']
-                . "\n";
+            echo "Version: " . $dependency['version'] . "\n";
 
-            addDirectoryToPhar(
-                $phar,
-                $dependency['src'],
-                'src',
-                $dependencyFileCount
-            );
+            addDirectoryToPhar($phar, $dependency['src'], 'src', $dependencyFileCount);
         }
 
-        echo "\nAdded "
-            . $dependencyFileCount
-            . " files from dependencies.\n";
+        echo "\nAdded " . $dependencyFileCount . " files from dependencies.\n";
     }
 
-    $resourcesDir =
-        __DIR__ . '/resources';
+    $resourcesDir = __DIR__ . '/resources';
 
-    if (is_dir($resourcesDir)) {
+    if(is_dir($resourcesDir)){
         echo "\n";
         echo "Building resources/...\n";
 
         $resourceCount = 0;
 
-        $iterator =
-            new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator(
-                    $resourcesDir,
-                    RecursiveDirectoryIterator::SKIP_DOTS
-                ),
-                RecursiveIteratorIterator::LEAVES_ONLY
-            );
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($resourcesDir, RecursiveDirectoryIterator::SKIP_DOTS), RecursiveIteratorIterator::LEAVES_ONLY);
 
-        foreach ($iterator as $file) {
-            if (!$file->isFile()) {
+        foreach($iterator as $file){
+            if(!$file->isFile()){
                 continue;
             }
 
-            $realPath =
-                $file->getRealPath();
+            $realPath = $file->getRealPath();
 
-            if ($realPath === false) {
+            if($realPath === false){
                 continue;
             }
 
-            $relativePath =
-                substr(
-                    $realPath,
-                    strlen($resourcesDir) + 1
-                );
+            $relativePath = substr($realPath, strlen($resourcesDir) + 1);
 
-            $relativePath =
-                str_replace(
-                    '\\',
-                    '/',
-                    $relativePath
-                );
+            $relativePath = str_replace('\\', '/', $relativePath);
 
-            $pharPath =
-                'resources/'
-                . $relativePath;
+            $pharPath = 'resources/' . $relativePath;
 
-            if (isset($phar[$pharPath])) {
-                throw new RuntimeException(
-                    "File conflict detected: "
-                    . $pharPath
-                );
+            if(isset($phar[$pharPath])){
+                throw new RuntimeException("File conflict detected: " . $pharPath);
             }
 
-            $contents =
-                file_get_contents($realPath);
+            $contents = file_get_contents($realPath);
 
-            if ($contents === false) {
-                throw new RuntimeException(
-                    "Could not read resource: "
-                    . $realPath
-                );
+            if($contents === false){
+                throw new RuntimeException("Could not read resource: " . $realPath);
             }
 
-            $phar->addFromString(
-                $pharPath,
-                $contents
-            );
+            $phar->addFromString($pharPath, $contents);
 
-            echo "Added resource: "
-                . $pharPath
-                . "\n";
+            echo "Added resource: " . $pharPath . "\n";
 
             $resourceCount++;
         }
 
-        echo "Added "
-            . $resourceCount
-            . " resource files from resources/\n";
-    } else {
+        echo "Added " . $resourceCount . " resource files from resources/\n";
+    }else{
         echo "No resources/ folder found. Skipping.\n";
     }
 
     $phar->stopBuffering();
 
-    if ($tempDirectory !== null) {
-        deleteDirectory(
-            $tempDirectory
-        );
+    if($tempDirectory !== null){
+        deleteDirectory($tempDirectory);
 
         $tempDirectory = null;
     }
@@ -868,53 +575,31 @@ try {
     echo "========================================\n";
     echo "\n";
 
-    echo "Total time: "
-        . number_format(
-            microtime(true) - $startTime,
-            3
-        )
-        . " seconds\n\n";
-    
-    $verify =
-        new Phar(
-            $finalPharFile
-        );
+    echo "Total time: " . number_format(microtime(true) - $startTime, 3) . " seconds\n\n";
+
+    $verify = new Phar($finalPharFile);
 
     $totalCount = 0;
 
     echo "Files in PHAR:\n";
 
-    foreach (
-        new RecursiveIteratorIterator($verify)
-        as $file
-    ) {
-        if ($totalCount++ < 20) {
-            echo "  "
-                . $file->getPathName()
-                . "\n";
+    foreach(new RecursiveIteratorIterator($verify) as $file){
+        if($totalCount++ < 20){
+            echo "  " . $file->getPathName() . "\n";
         }
     }
 
-    if ($totalCount > 20) {
-        echo "  ... and "
-            . ($totalCount - 20)
-            . " more files\n";
+    if($totalCount > 20){
+        echo "  ... and " . ($totalCount - 20) . " more files\n";
     }
 
     echo "\n";
 
-    echo "Total files in PHAR: "
-        . $totalCount
-        . "\n";
+    echo "Total files in PHAR: " . $totalCount . "\n";
 
-} catch (Throwable $e) {
-    if (
-        $tempDirectory !== null &&
-        is_dir($tempDirectory)
-    ) {
-        deleteDirectory(
-            $tempDirectory
-        );
+}catch(Throwable $e){
+    if($tempDirectory !== null && is_dir($tempDirectory)){
+        deleteDirectory($tempDirectory);
     }
 
     echo "\n";
@@ -923,9 +608,7 @@ try {
     echo "========================================\n";
     echo "\n";
 
-    echo "Error: "
-        . $e->getMessage()
-        . "\n";
+    echo "Error: " . $e->getMessage() . "\n";
 
     exit(1);
 }
