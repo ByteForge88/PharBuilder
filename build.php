@@ -216,40 +216,34 @@ function readDependencies(string $file) : array{
     return $dependencies;
 }
 
-function readVirionVersion(string $file) : string{
-    if(!file_exists($file)){
-        throw new RuntimeException("virion.yml not found: $file");
+function readPluginVersion(string $file) : string{
+    if(!is_file($file)){
+        throw new RuntimeException("plugin.yml not found: $file");
     }
 
     $lines = file($file, FILE_IGNORE_NEW_LINES);
 
     if($lines === false){
-        throw new RuntimeException("Could not read virion.yml: $file");
+        throw new RuntimeException("Could not read plugin.yml: $file");
     }
+
+    $pattern = '/^(?:\xEF\xBB\xBF)?version[ \t]*:[ \t]*(?:"([^"]*)"|\'([^\']*)\'|([^#]*?))[ \t]*(?:#.*)?$/D';
 
     foreach($lines as $line){
-        $line = trim($line);
-
-        if($line === ''){
+        if(preg_match($pattern, $line, $matches, PREG_UNMATCHED_AS_NULL) !== 1){
             continue;
         }
 
-        if(str_starts_with($line, '#')){
-            continue;
+        $version = trim($matches[1] ?? $matches[2] ?? $matches[3]);
+
+        if($version === ''){
+            throw new RuntimeException("version in plugin.yml cannot be empty: $file");
         }
 
-        if(preg_match('/^version:\s*(.+)$/', $line, $matches)){
-            $version = trim($matches[1], "\"'");
-
-            if($version === ''){
-                throw new RuntimeException("version in virion.yml cannot be empty: $file");
-            }
-
-            return $version;
-        }
+        return $version;
     }
 
-    throw new RuntimeException("No version found in virion.yml: $file");
+    throw new RuntimeException("No version found in plugin.yml: $file");
 }
 
 function addDirectoryToPhar(Phar $phar, string $directory, string $pharPrefix, int &$fileCount) : void{
@@ -394,9 +388,9 @@ try{
             throw new RuntimeException("Could not find repository root for: " . $dependency['url']);
         }
 
-        $virionFile = $repositoryRoot . '/virion.yml';
+        $dependencyManifest = $repositoryRoot . '/plugin.yml';
 
-        $actualVersion = readVirionVersion($virionFile);
+        $actualVersion = readPluginVersion($dependencyManifest);
 
         echo "Found version: " . $actualVersion . "\n";
 
@@ -472,6 +466,8 @@ try{
         $phar->addFromString('composer.lock', $contents);
 
         echo "Added composer.lock\n";
+    }else{
+        echo "Warning: composer.lock not found!\n";
     }
 
     $srcDir = __DIR__ . '/src';
